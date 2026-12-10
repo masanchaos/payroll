@@ -24,6 +24,16 @@ export function scheduleMin(emp) {
   return workedMinutes(s.start, s.end, s.breakMin) || REG_DAY_MIN;
 }
 
+/** 整天請假：清掉上下班與休息，請假時數＝班表一天的時數；假別沒選就用事假 */
+export function fullDayLeave(emp, d = {}, fallbackType = 'personal') {
+  const { in: _in, out: _out, breakMin: _brk, ...rest } = d;
+  return { ...rest, leaveType: rest.leaveType || fallbackType, leaveMin: scheduleMin(emp) };
+}
+
+export function isFullDayLeave(emp, d = {}) {
+  return !!d.leaveType && !d.in && !d.out && (Number(d.leaveMin) || 0) >= scheduleMin(emp);
+}
+
 export function employedInMonth(emp, ym) {
   return monthDates(ym).some((d) => employedOn(emp, d));
 }

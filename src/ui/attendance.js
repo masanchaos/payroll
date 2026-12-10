@@ -3,7 +3,7 @@ import { h, put, numInput, toast } from './dom.js';
 import {
   state, getMonth, monthRecord, markDirty, holidaysOf, employeesInMonth, employee, payslipFor,
 } from '../state.js';
-import { computeDay, money } from '../calc/payroll.js';
+import { computeDay, money, scheduleMin, fullDayLeave, isFullDayLeave } from '../calc/payroll.js';
 import { monthDates, dow, DOW_LABEL, minToHours } from '../calc/time.js';
 import { DAY_TYPES, LEAVE_TYPES } from '../calc/rules.js';
 
@@ -87,7 +87,7 @@ export async function renderAttendance(root) {
     const brk = numInput(d0.breakMin ?? '', (v) => upd((d) => { d.breakMin = v === '' ? undefined : Number(v); }), { min: 0, step: 5, disabled: dis, class: 'w4' });
     const leaveSel = h('select', { disabled: dis, onChange: (e) => upd((d) => {
       d.leaveType = e.target.value || undefined;
-      if (d.leaveType && !d.leaveMin) d.leaveMin = 480;
+      if (d.leaveType && !d.leaveMin) d.leaveMin = scheduleMin(emp);
       if (!d.leaveType) delete d.leaveMin;
     }) },
       h('option', { value: '' }, '—'),
@@ -95,13 +95,33 @@ export async function renderAttendance(root) {
     const leaveH = numInput(d0.leaveMin ? minToHours(d0.leaveMin) : '', (v) => upd((d) => {
       d.leaveMin = v === '' ? undefined : Math.round(Number(v) * 60);
     }), { min: 0, max: 24, step: 0.5, disabled: dis, class: 'w4' });
+    const fullBtn = h('button', {
+      type: 'button',
+      class: 'mini',
+      title: '清掉上下班時間，請假時數填滿一天（假別沒選就用事假）',
+      onClick: () => {
+        const hadType = !!get().leaveType;
+        upd((d) => {
+          const n = fullDayLeave(emp, d);
+          for (const k of Object.keys(d)) delete d[k];
+          Object.assign(d, n);
+        });
+        const d = get();
+        tIn.value = '';
+        tOut.value = '';
+        brk.value = '';
+        leaveSel.value = d.leaveType;
+        leaveH.value = minToHours(d.leaveMin);
+        if (!hadType) toast(`已設成整天${LEAVE_TYPES[d.leaveType].label}；不是事假的話，在左邊改假別`);
+      },
+    }, '整天');
     const hpaid = h('input', { type: 'checkbox', checked: !!d0.holidayPaid, disabled: dis, onChange: (e) => upd((d) => { d.holidayPaid = e.target.checked || undefined; }) });
     const hpaidWrap = h('label', { class: 'check small', title: '打工人員：這天原本有排班，國定假日照給工資' }, hpaid, '原排班');
     const cWorked = h('td', { class: 'num' });
     const cOt = h('td', { class: 'num' });
     const cNote = h('td', { class: 'notes' });
     const cDate = h('td', {});
-    const tr = h('tr', {}, cDate, h('td', {}, typeSel), h('td', {}, tIn), h('td', {}, tOut), h('td', {}, brk), h('td', {}, leaveSel, leaveH), cWorked, cOt, cNote);
+    const tr = h('tr', {}, cDate, h('td', {}, typeSel), h('td', {}, tIn), h('td', {}, tOut), h('td', {}, brk), h('td', {}, leaveSel, leaveH, fullBtn), cWorked, cOt, cNote);
 
     function paint() {
       const d = get();
@@ -115,6 +135,8 @@ export async function renderAttendance(root) {
         ...TYPE_OPTS.map((t) => h('option', { value: t, selected: d.type === t }, DAY_TYPES[t])),
       );
       typeSel.disabled = dis || r.type === 'none';
+      // 只有工作日要請假；已經是整天請假就不用再顯示
+      fullBtn.hidden = dis || r.type !== 'work' || isFullDayLeave(emp, d);
       const s = r.split;
       cWorked.textContent = s.worked ? minToHours(s.worked) : '';
       const ot = s.ot1 + s.ot2 + s.ot3;

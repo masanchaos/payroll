@@ -109,6 +109,7 @@ table.grid.compact td { padding: .2rem .6rem; }
 table.att td { padding: .25rem .4rem; white-space: nowrap; }
 table.att td.notes { white-space: normal; }
 table.att td select + input { margin-left: .3rem; }
+button.mini { padding: .15em .55em; margin-left: .3rem; font-size: .85em; }
 table.att select { max-width: 11em; }
 table.att tr.t-rest td { background: var(--rest); }
 table.att tr.t-off td { background: var(--off); }

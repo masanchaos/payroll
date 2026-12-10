@@ -5,7 +5,7 @@ import { dayType, holidayOverlap } from '../src/calc/daytype.js';
 import {
   gradeFor, laborGrades, insuredDays, laborFee, healthFee, healthCharged, pensionSelf, nhiSupplement,
 } from '../src/calc/insurance.js';
-import { computePayslip } from '../src/calc/payroll.js';
+import { computePayslip, fullDayLeave, isFullDayLeave } from '../src/calc/payroll.js';
 
 // 測試用費率（刻意跟官方表分開，官方表另外測）
 const R = {
@@ -268,6 +268,22 @@ test('提醒：低於最低工資、例假出勤、超時、休息日請假', ()
   ok(w.includes('超過 12 小時'), '超時');
   ok(w.includes('休息日不用請假'), '休息日請假');
   eq(amt(p, 'leave'), 0);
+});
+
+test('整天請假按鍵：清掉上下班、時數照班表，月薪扣一天＝月薪 ÷ 30', () => {
+  const filled = { ...day('09:00', '18:00', 60), note: '留著' };
+  const d = fullDayLeave(emp(), filled);
+  eq(d, { note: '留著', leaveType: 'personal', leaveMin: 480 });
+  ok(isFullDayLeave(emp(), d), '認得出是整天請假');
+  ok(!isFullDayLeave(emp(), filled), '有上下班時間不是整天請假');
+  eq(fullDayLeave(emp(), { leaveType: 'sick', leaveMin: 240 }).leaveType, 'sick', '已選的假別不動');
+
+  const p = computePayslip({ emp: emp(), ym: '2027-03', record: { days: { '2027-03-02': d } }, rates: R, holidays: new Map() });
+  eq(amt(p, 'leave'), -1200);
+  ok(!p.warnings.some((w) => w.includes('03-02')), '那天不會有提醒');
+
+  const part = emp({ payType: 'hourly', kind: 'part', hourly: 200, schedule: { start: '13:00', end: '18:00', breakMin: 0, days: [1, 3, 5] } });
+  eq(fullDayLeave(part, {}).leaveMin, 300, '打工的一天＝班表 5 小時');
 });
 
 test('提醒：整天請假卻沒清掉上下班時間；半天請假不提醒', () => {
