@@ -1,0 +1,4 @@
+body { font-family: "Microsoft JhengHei", system-ui, sans-serif; margin: 1.5rem; }
+li { font-family: ui-monospace, Consolas, monospace; font-size: 13px; margin: 2px 0; list-style: none; }
+.pass { color: #1d7a46; }
+.fail { color: #c0262d; font-weight: 700; }
