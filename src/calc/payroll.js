@@ -106,7 +106,7 @@ function gradeWarnings(emp, rates, warnings) {
  * @param record 當月這個員工的紀錄 { days: {date: {...}}, bonus, adjust, adjustNote }
  * @param rates 當年度費率（ratesFor 的結果）
  * @param holidays Map<date, name>
- * @param settings { otMode, holidayRule }
+ * @param settings { otMode }
  * @param bonusCumBefore 今年 1 月到上個月的業績獎金累計（補充保費用）
  */
 export function computePayslip({ emp, ym, record, rates, holidays, settings = {}, bonusCumBefore = 0 }) {
@@ -192,14 +192,12 @@ export function computePayslip({ emp, ym, record, rates, holidays, settings = {}
   }
 
   if (monthly && t.dbl > 0) {
-    const byHours = settings.holidayRule === 'hours';
+    // 勞委會 87.9.14 台87勞動2字第039675號函：8 小時內即使未滿 8 小時，也加發一日工資
     earnings.push({
       key: 'holiday',
       label: '國定假日／例假出勤加給',
-      amount: byHours ? Math.round(perMin * t.dbl) : Math.round((monthlyWage / 30) * t.holidayWorkDays),
-      note: byHours
-        ? `出勤 ${hrs(t.dbl)} 小時 × 時薪基準 ${round2(rate)}（加倍的那一份）`
-        : `出勤 ${t.holidayWorkDays} 天，每天加發一日工資 ${money(monthlyWage / 30)}`,
+      amount: Math.round((monthlyWage / 30) * t.holidayWorkDays),
+      note: `出勤 ${t.holidayWorkDays} 天，每天加發一日工資 ${money(monthlyWage / 30)}（未滿 8 小時也一樣）`,
     });
   }
   if (!monthly && t.dblPayMin + t.holidayPaidMin > 0) {
@@ -250,7 +248,8 @@ export function computePayslip({ emp, ym, record, rates, holidays, settings = {}
 
   // ── 代扣 ──
   const ins = emp.ins || {};
-  const insDays = insuredDays(emp, ym);
+  const insDays = insuredDays(emp, ym, 'labor');
+  const penDays = insuredDays(emp, ym, 'pension');
   const deductions = [];
   if (ins.labor && insDays) {
     const withEmp = ins.employment !== false;
@@ -273,12 +272,12 @@ export function computePayslip({ emp, ym, record, rates, holidays, settings = {}
       note: `投保金額 ${money(ins.healthWage)}：每人 ${f.perPerson} × ${f.persons} 人`,
     });
   }
-  if (Number(ins.pensionPct) > 0 && insDays) {
+  if (Number(ins.pensionPct) > 0 && penDays) {
     deductions.push({
       key: 'pension',
       label: '勞退自提',
-      amount: pensionSelf(Number(ins.pensionWage), Number(ins.pensionPct), insDays),
-      note: `提繳工資 ${money(ins.pensionWage)} × ${ins.pensionPct}%${insDays < 30 ? ` × ${insDays}/30 日` : ''}`,
+      amount: pensionSelf(Number(ins.pensionWage), Number(ins.pensionPct), penDays),
+      note: `提繳工資 ${money(ins.pensionWage)} × ${ins.pensionPct}%${penDays < 30 ? ` × ${penDays}/30 日` : ''}`,
     });
   }
   const supp = nhiSupplement({
@@ -297,7 +296,7 @@ export function computePayslip({ emp, ym, record, rates, holidays, settings = {}
       note:
         supp.rule === 'bonus'
           ? `今年獎金累計 ${money(bonusCumBefore + bonus)} 超過投保金額 4 倍 ${money(supp.threshold)}，超過的 ${money(supp.base)} × ${pctText(rates.nhiSuppRate)}`
-          : `健保不在本公司投保、當月薪資 ${money(gross)} 達基本工資，× ${pctText(rates.nhiSuppRate)}`,
+          : `健保不在本公司投保、當月薪資 ${money(gross)} 達最低工資，× ${pctText(rates.nhiSuppRate)}`,
     });
   }
   const totalDeduct = deductions.reduce((s, d) => s + d.amount, 0);
@@ -307,10 +306,10 @@ export function computePayslip({ emp, ym, record, rates, holidays, settings = {}
   // ── 檢查 ──
   if (rates.fallbackFrom) warnings.unshift(`沒有 ${rates.year} 年的費率表，暫用 ${rates.fallbackFrom} 年的`);
   if (monthly && emp.kind !== 'part' && monthlyWage < rates.minWage.monthly) {
-    warnings.push(`月薪 ${money(monthlyWage)} 低於 ${rates.year} 年基本工資 ${money(rates.minWage.monthly)}`);
+    warnings.push(`月薪 ${money(monthlyWage)} 低於 ${rates.year} 年最低工資 ${money(rates.minWage.monthly)}`);
   }
   if (!monthly && rate < rates.minWage.hourly) {
-    warnings.push(`時薪 ${money(rate)} 低於 ${rates.year} 年基本工資時薪 ${money(rates.minWage.hourly)}`);
+    warnings.push(`時薪 ${money(rate)} 低於 ${rates.year} 年最低工資時薪 ${money(rates.minWage.hourly)}`);
   }
   gradeWarnings(emp, rates, warnings);
   if (net < 0) warnings.push('實發是負數，請檢查');

@@ -93,13 +93,28 @@ test('級距：取第一個 ≥ 薪資的級距，超過用最高級', () => {
   eq(laborGrades(R, 'full')[0], 30900);
 });
 
-test('投保日數：整月 30、月中到職按日、二月', () => {
+test('投保日數：每月以 30 日計（勞保局 FAQ 的例子）', () => {
   eq(insuredDays(emp(), '2027-03'), 30);
-  eq(insuredDays(emp({ hireDate: '2027-03-15' }), '2027-03'), 17);
-  eq(insuredDays(emp({ leaveDate: '2027-03-10' }), '2027-03'), 10);
   eq(insuredDays(emp(), '2027-02'), 30);
-  eq(insuredDays(emp({ hireDate: '2027-02-15' }), '2027-02'), 14);
+  eq(insuredDays(emp({ hireDate: '2027-03-01' }), '2027-03'), 30);
+  eq(insuredDays(emp({ hireDate: '2027-03-15' }), '2027-03'), 16);
+  eq(insuredDays(emp({ hireDate: '2027-02-15' }), '2027-02'), 16);
+  eq(insuredDays(emp({ hireDate: '2027-02-28' }), '2027-02'), 3);
+  eq(insuredDays(emp({ hireDate: '2027-01-30' }), '2027-01'), 1);
+  eq(insuredDays(emp({ hireDate: '2027-01-31' }), '2027-01'), 1);
+  eq(insuredDays(emp({ leaveDate: '2027-03-10' }), '2027-03'), 10);
+  eq(insuredDays(emp({ leaveDate: '2027-01-31' }), '2027-01'), 30);
+  eq(insuredDays(emp({ hireDate: '2027-03-05', leaveDate: '2027-03-20' }), '2027-03'), 16);
   eq(insuredDays(emp({ hireDate: '2027-04-01' }), '2027-03'), 0);
+  eq(insuredDays(emp({ leaveDate: '2027-02-27' }), '2027-03'), 0);
+});
+
+test('投保日數：二月底離職，勞保 28 天、勞退 30 天（閏年 2/28 不是月底）', () => {
+  eq(insuredDays(emp({ leaveDate: '2027-02-28' }), '2027-02', 'labor'), 28);
+  eq(insuredDays(emp({ leaveDate: '2027-02-28' }), '2027-02', 'pension'), 30);
+  eq(insuredDays(emp({ leaveDate: '2028-02-28' }), '2028-02', 'pension'), 28);
+  eq(insuredDays(emp({ leaveDate: '2028-02-29' }), '2028-02', 'pension'), 30);
+  eq(insuredDays(emp({ leaveDate: '2027-03-31' }), '2027-03', 'pension'), 30);
 });
 
 test('勞保：普通事故與就保各自四捨五入', () => {
@@ -128,7 +143,7 @@ test('補充保費：獎金累計超過 4 倍才扣超過的部分', () => {
   eq(nhiSupplement({ insuredHere: true, healthWage: 30000, bonus: 10000, bonusCumBefore: 200000, gross: 0, rates: R }).amount, 211);
 });
 
-test('補充保費：健保不在本公司，薪資達基本工資整筆扣', () => {
+test('補充保費：健保不在本公司，薪資達最低工資整筆扣', () => {
   eq(nhiSupplement({ insuredHere: false, bonus: 0, gross: 31000, rates: R }).amount, 654);
   eq(nhiSupplement({ insuredHere: false, bonus: 0, gross: 30000, rates: R }).amount, 0);
 });
@@ -153,7 +168,7 @@ test('月薪：加班、事假、病假、國定假日出勤', () => {
     },
   };
   const holidays = new Map([['2027-03-10', '測試假日']]);
-  const p = computePayslip({ emp: emp(), ym: '2027-03', record, rates: R, holidays, settings: { holidayRule: 'day' } });
+  const p = computePayslip({ emp: emp(), ym: '2027-03', record, rates: R, holidays });
   eq(amt(p, 'base'), 36000);
   eq(amt(p, 'ot'), 525);
   eq(amt(p, 'holiday'), 1200);
@@ -161,9 +176,6 @@ test('月薪：加班、事假、病假、國定假日出勤', () => {
   eq(p.gross, 36225);
   eq(p.net, 36225 - 944 - 563);
   eq(p.warnings[0], '19 個工作日未填出勤');
-
-  const byHours = computePayslip({ emp: emp(), ym: '2027-03', record, rates: R, holidays, settings: { holidayRule: 'hours' } });
-  eq(amt(byHours, 'holiday'), 600);
 });
 
 test('月薪：常用小數倍率', () => {
@@ -175,7 +187,7 @@ test('月薪：常用小數倍率', () => {
 test('月薪：月中到職按日計薪，勞保按日、健保整月', () => {
   const p = computePayslip({ emp: emp({ hireDate: '2027-03-15' }), ym: '2027-03', record: {}, rates: R, holidays: new Map() });
   eq(amt(p, 'base'), 20400);
-  eq(amt(p, 'labor', 'deductions'), 535);
+  eq(amt(p, 'labor', 'deductions'), 465 + 39);
   eq(amt(p, 'health', 'deductions'), 563);
 });
 
@@ -229,7 +241,7 @@ test('時薪：特休全薪、病假半薪、事假不給', () => {
   eq(amt(p, 'leave'), 1640 + 410);
 });
 
-test('時薪：健保不在本公司、當月達基本工資 → 扣補充保費', () => {
+test('時薪：健保不在本公司、當月達最低工資 → 扣補充保費', () => {
   const e = emp({ kind: 'part', payType: 'hourly', hourly: 205, ins: { labor: false, health: false } });
   const days = {};
   for (let d = 1; d <= 31; d++) {
@@ -241,7 +253,7 @@ test('時薪：健保不在本公司、當月達基本工資 → 扣補充保費
   eq(amt(p, 'nhiSupp', 'deductions'), Math.round(23 * 8 * 205 * 0.0211));
 });
 
-test('提醒：低於基本工資、例假出勤、超時、休息日請假', () => {
+test('提醒：低於最低工資、例假出勤、超時、休息日請假', () => {
   const record = {
     days: {
       '2027-03-07': day('09:00', '13:00'),
@@ -251,7 +263,7 @@ test('提醒：低於基本工資、例假出勤、超時、休息日請假', ()
   };
   const p = computePayslip({ emp: emp({ monthly: 30000 }), ym: '2027-03', record, rates: R, holidays: new Map() });
   const w = p.warnings.join('\n');
-  ok(w.includes('低於 2027 年基本工資'), '基本工資');
+  ok(w.includes('低於 2027 年最低工資'), '最低工資');
   ok(w.includes('例假原則上不得出勤'), '例假');
   ok(w.includes('超過 12 小時'), '超時');
   ok(w.includes('休息日不用請假'), '休息日請假');

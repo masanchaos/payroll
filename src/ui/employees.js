@@ -122,9 +122,9 @@ function editForm(emp, root, changed) {
 
   const wageInput = emp.payType === 'monthly'
     ? field('月薪', numInput(emp.monthly, set((v) => (emp.monthly = v)), { min: 0, step: 1 }),
-        `${rates.year} 年基本工資 ${money(rates.minWage.monthly)}`)
+        `${rates.year} 年最低工資 ${money(rates.minWage.monthly)}`)
     : field('時薪', numInput(emp.hourly, set((v) => (emp.hourly = v)), { min: 0, step: 1 }),
-        `${rates.year} 年基本工資時薪 ${money(rates.minWage.hourly)}`);
+        `${rates.year} 年最低工資時薪 ${money(rates.minWage.hourly)}`);
 
   const dayChecks = h('div', { class: 'days' },
     DOW_LABEL.map((l, i) =>
@@ -191,7 +191,7 @@ function editForm(emp, root, changed) {
               field('健保投保金額', numInput(emp.ins.healthWage, set((v) => (emp.ins.healthWage = v))), `建議 ${money(sug.healthWage)}`),
               field('健保眷屬人數', numInput(emp.ins.dependents, set((v) => (emp.ins.dependents = Number(v) || 0)), { min: 0, max: 10, step: 1 }), '超過 3 人也只算 3 人'),
             ]
-          : h('p', { class: 'hint' }, '健保不在本公司：當月薪資達基本工資時，會扣二代健保補充保費 2.11%'),
+          : h('p', { class: 'hint' }, '健保不在本公司：當月薪資達最低工資時，會扣二代健保補充保費 2.11%'),
         field('勞退提繳工資', numInput(emp.ins.pensionWage, set((v) => (emp.ins.pensionWage = v))), `建議 ${money(sug.pensionWage)}`),
         field('勞退自提 %', numInput(emp.ins.pensionPct, set((v) => (emp.ins.pensionPct = Math.min(6, Math.max(0, Number(v) || 0)))), { min: 0, max: 6, step: 1 }), '0–6%，員工自願才填'),
         h('button', { type: 'button', onClick: applyGrades }, `依${emp.payType === 'monthly' ? '月薪' : '班表估計月薪'}帶入建議級距`),

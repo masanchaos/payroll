@@ -6,7 +6,6 @@ import { earlierYmsSameYear, parseYm, currentYm } from './calc/time.js';
 export const DEFAULT_SETTINGS = {
   company: '',
   otMode: 'fraction',
-  holidayRule: 'day',
   idleLockMin: 15,
   rateOverrides: {},
   holidayOverrides: {},
