@@ -269,3 +269,16 @@ test('提醒：低於最低工資、例假出勤、超時、休息日請假', ()
   ok(w.includes('休息日不用請假'), '休息日請假');
   eq(amt(p, 'leave'), 0);
 });
+
+test('提醒：整天請假卻沒清掉上下班時間；半天請假不提醒', () => {
+  const record = {
+    days: {
+      '2027-03-09': { ...day('09:00', '18:00', 60), leaveType: 'personal', leaveMin: 480 },
+      '2027-03-10': { ...day('09:00', '13:00'), leaveType: 'personal', leaveMin: 240 },
+    },
+  };
+  const p = computePayslip({ emp: emp(), ym: '2027-03', record, rates: R, holidays: new Map() });
+  const hits = p.warnings.filter((w) => w.includes('整天請假要把上下班時間清空'));
+  eq(hits.length, 1);
+  ok(hits[0].includes('03-09'), '標在 3/9');
+});

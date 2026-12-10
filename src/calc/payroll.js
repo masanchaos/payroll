@@ -49,6 +49,13 @@ export function computeDay(emp, date, day, holidays) {
   if (rawLeave && type !== 'work' && type !== 'none') {
     notes.push({ level: 'warn', text: `${DAY_TYPES[type]}不用請假，這天的請假不計` });
   }
+  if (type === 'work' && worked > 0 && leaveMin > 0 && worked + leaveMin > scheduleMin(emp)) {
+    // 常見填法錯誤：套用班表後再選整天請假，上下班時間沒清掉 → 時薪會照付、出勤也不對
+    notes.push({
+      level: 'warn',
+      text: `上班 ${fmtMin(worked)}＋請假 ${fmtMin(leaveMin)}，超過班表 ${fmtMin(scheduleMin(emp))}；整天請假要把上下班時間清空`,
+    });
+  }
   if (emp.payType === 'monthly' && type === 'work') {
     const expected = scheduleMin(emp);
     if (worked === 0 && leaveMin === 0) notes.push({ level: 'miss', text: '未填出勤' });
